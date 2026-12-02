@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api.dart';
 import '../../core/format.dart';
+import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../public/gym_overview_screen.dart' show planColor;
 
