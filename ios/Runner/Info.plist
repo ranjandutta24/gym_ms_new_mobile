@@ -2,10 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the gym entrance QR to check in, and member cards at the front desk.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose photos of the gym to show on the public gym page.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Allows http:// to your gym server on the local network. Remove when the API is served over https. -->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Gym Ms</string>
+	<string>Gym Manager</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
