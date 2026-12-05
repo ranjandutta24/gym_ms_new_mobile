@@ -187,7 +187,7 @@ class Api {
   Future<ApiResult> post(String path, [Object? body, bool public = false]) => request('POST', path, body: body ?? {}, public: public);
   Future<ApiResult> put(String path, Object body) => request('PUT', path, body: body);
   Future<ApiResult> patch(String path, [Object? body]) => request('PATCH', path, body: body ?? {});
-  Future<ApiResult> delete(String path) => request('DELETE', path);
+  Future<ApiResult> delete(String path, [Map<String, dynamic>? query]) => request('DELETE', path, query: query);
 
   /// Binary download (bill PDF) with the same refresh-and-retry
   Future<Uint8List> download(String path, {bool retried = false}) async {

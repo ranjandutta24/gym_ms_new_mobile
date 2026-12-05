@@ -319,10 +319,18 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     await _act(() => Api.I.put('/routines/members/$_id', r), 'Routine saved');
   }
 
+  Future<void> _deleteMember(Map m) async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (c) => _DeleteMemberDialog(memberId: _id, memberCode: '${m['member_code']}', fullName: '${m['full_name']}'),
+    );
+    if (deleted == true && mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Member')),
-        body: Loader<Map<String, dynamic>>(key: _key, load: _load, builder: (context, d, _) {
+        body: Loader<Map<String, dynamic>>(key: _key, load: _load, scroll: true, builder: (context, d, _) {
           final t = context.tk;
           final m = (d['m'] as Map).cast<String, dynamic>();
           final acc = (d['acc'] as Map).cast<String, dynamic>();
@@ -431,7 +439,143 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                 if (toNum(acc['active_sessions']) > 0) TextButton(onPressed: () => _act(() => Api.I.post('/users/${m['user_id']}/force-logout'), 'Signed out'), child: const Text('Sign out devices')),
               ]),
             ])),
+            const SizedBox(height: 14),
+            Section(
+              title: 'Danger zone',
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text("Permanently delete this member and all their data. This can't be undone.", style: TextStyle(color: t.ink2)),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: t.red, side: BorderSide(color: t.red)),
+                  onPressed: () => _deleteMember(m),
+                  icon: const Icon(Icons.delete_forever),
+                  label: const Text('Delete member'),
+                ),
+              ]),
+            ),
           ]);
         }),
       );
+}
+
+/* ===================================================================== delete dialog */
+
+class _DeleteMemberDialog extends StatefulWidget {
+  final String memberId;
+  final String memberCode;
+  final String fullName;
+  const _DeleteMemberDialog({required this.memberId, required this.memberCode, required this.fullName});
+  @override
+  State<_DeleteMemberDialog> createState() => _DeleteMemberDialogState();
+}
+
+class _DeleteMemberDialogState extends State<_DeleteMemberDialog> {
+  Map<String, dynamic>? _preview;
+  Object? _error;
+  bool _loading = true;
+  final _code = TextEditingController();
+  bool _deleting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreview();
+  }
+
+  Future<void> _loadPreview() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final r = await Api.I.get('/members/${widget.memberId}/delete-preview');
+      if (mounted) setState(() { _preview = r.map; _loading = false; });
+    } catch (e) {
+      if (mounted) setState(() { _error = e; _loading = false; });
+    }
+  }
+
+  Future<void> _delete() async {
+    setState(() => _deleting = true);
+    try {
+      await Api.I.delete('/members/${widget.memberId}', {'confirm': _code.text.trim()});
+      if (mounted) {
+        toast(context, '${widget.fullName} (${widget.memberCode}) and all their data were deleted');
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        toast(context, e, error: true);
+        setState(() => _deleting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tk;
+    final matches = _code.text.trim().toUpperCase() == widget.memberCode.toUpperCase();
+    return AlertDialog(
+      title: Text('Delete ${widget.fullName}?', style: context.tt.headlineSmall),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: t.red.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.warning_amber_rounded, color: t.red, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(
+              "This can't be undone. The member's sign-in account and every record linked to them are removed, including payment history.",
+              style: context.tt.bodySmall,
+            )),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        if (_loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+        else if (_error != null) ...[
+          ErrorBox(error: _error!, onRetry: _loadPreview),
+          const SizedBox(height: 10),
+        ]
+        else if (_preview != null) ...[
+          Text('What will be deleted:', style: context.tt.titleSmall),
+          const SizedBox(height: 8),
+          for (final row in [
+            ['Bills', _preview!['invoices']],
+            ['Payments', _preview!['payments'] != null && toNum(_preview!['payments']) > 0
+                ? '${_preview!['payments']} (${money(_preview!['payments_total'])})' : '0'],
+            ['Memberships', _preview!['memberships']],
+            ['Attendance visits', _preview!['visits']],
+            ['Workout routine', _preview!['routines']],
+            ['Notifications', _preview!['notifications']],
+            ['Account history', _preview!['status_changes']],
+            ['Login attempts', _preview!['login_attempts']],
+            ['Signed-in sessions', _preview!['sessions']],
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(children: [
+                Expanded(child: Text('${row[0]}', style: TextStyle(color: t.ink2))),
+                Text('${row[1]}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          const SizedBox(height: 16),
+          Text('Type the member code to confirm:', style: context.tt.bodySmall),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _code,
+            decoration: InputDecoration(
+              hintText: widget.memberCode,
+              errorText: _code.text.trim().isNotEmpty && !matches ? 'Code does not match' : null,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ])),
+      actions: [
+        TextButton(onPressed: _deleting ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: t.red, foregroundColor: t.onSolid),
+          onPressed: _deleting || !matches || _preview == null ? null : _delete,
+          child: _deleting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Delete permanently'),
+        ),
+      ],
+    );
+  }
 }
